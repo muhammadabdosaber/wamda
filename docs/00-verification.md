@@ -2297,7 +2297,7 @@ via `Intl.DateTimeFormat`, never stored — the newest chip reads
 `digest-collect`, SB-017/SB-018) — this task only touched how the client
 reads already-written rows, not how they get written.
 
-## SB-056 · Every signed-in call rejected: user tokens moved to ES256 (2026-11-16)
+## SB-056 · Every signed-in call rejected: PostgREST's clock stuck (2026-11-16 → 2026-11-22)
 
 **Symptom (owner, 2026-11-16):** the app had shown «تعذّر الوصول للخادم» on
 every screen "since the start of the week", with an empty list.
@@ -2312,37 +2312,60 @@ every screen "since the start of the week", with an empty list.
 | Every user function with the anon key | the function's own `401 unauthenticated` / `405` — they boot and run |
 | CORS preflight on `notes` from the PWA origin | `204`, origin and headers allowed |
 
-**What was found:** `/auth/v1/.well-known/jwks.json` lists one key, `ES256`.
-User access tokens are now signed asymmetrically. The six user-facing
-functions were deployed with `verify_jwt: true`, the gateway's legacy check,
-which validates against the old HS256 secret. The anon key still passes it
-(it is an HS256 JWT), which is why every anon probe looked healthy. A real
-user token would fail at the gateway before reaching the function.
+### First hypothesis — gateway `verify_jwt` vs ES256 tokens. Deployed; did not fix it
 
-**Not reproduced with a real user token.** The diagnosis rests on the JWKS
-plus the deployed config. The browser pane had no session, and signing in
-needs the owner's OTP. Confirmation is the owner's next app load (below).
+`/auth/v1/.well-known/jwks.json` lists one key, `ES256`; the six user
+functions had `verify_jwt: true`. The guess was that the gateway's legacy
+check rejected the new tokens. This was **inferred, not reproduced**: no
+signed-in session was available. On hosted 2026-11-16 ~05:40 UTC each of
+`notes`, `search`, `enrich`, `transcribe`, `export`, `delete-account` was
+downloaded into **its own folder** (they carry different `_shared/` copies)
+and redeployed unchanged with `--no-verify-jwt`. New versions: notes 14,
+search 14, enrich 16, transcribe 16, export 13, delete-account 12. No token,
+the anon key and a forged ES256 token are each still refused with the
+function's own `401` — `authenticate()` → `auth.getUser()` is the gate.
 
-**Fix, on hosted 2026-11-16 ~05:40 UTC:** each of `notes`, `search`,
-`enrich`, `transcribe`, `export` and `delete-account` was downloaded with
-`supabase functions download` into **its own folder**, then redeployed
-unchanged with `--no-verify-jwt`. Its own folder because they were last
-deployed on different dates with different `_shared/` copies (a shared
-download dir overwrote `_shared/` between them). Redeploying from `main` was
-rejected: `main` carries SB-053/054 changes that are not meant to ship with
-an outage fix. New versions: notes 14, search 14, enrich 16, transcribe 16,
-export 13, delete-account 12, all `verify_jwt: false`.
+**The owner reloaded: still broken.** Whether the gateway was also rejecting
+ES256 tokens before this change was never observed. The change is kept
+(harmless, and `config.toml` matches hosted), not claimed as a fix.
 
-**Auth is still enforced, checked after the deploy:** no token, the anon key,
-and a forged `ES256` token each got the function's own
-`401 {"code":"unauthenticated"}` from all six (`export` via `GET`). The
-gate is `authenticate()` → `auth.getUser()`, which asks Auth itself and
-understands the new keys.
+### The real cause, read off a real session
 
-**Repo:** `supabase/config.toml` now sets `verify_jwt = false` for the six,
-so a plain deploy from `main` does not bring the outage back.
+With the owner signed in, `GET /functions/v1/notes` returned
+`500 notes_list_failed`. The same query sent straight to PostgREST returned:
 
-**Not yet seen:** the owner's app loading notes with a real session.
+```
+401 PGRST303 "JWT issued at future"
+```
+
+for a token issued **22 seconds** earlier. Postgres's own clock was correct
+(`clock_timestamp()` matched real time). `pg_stat_activity` showed PostgREST
+14.5's only connection opened **2026-08-28** and idle since. Its clock
+appears to have stopped: every token issued after that point counts as
+"future". The anon key (issued July) still passed, which is why every anon
+probe looked healthy. Cron calls into PostgREST failed the same way, `500
+push_candidates_failed` every minute until the fix; `net._http_response`
+keeps about 6 hours, so it cannot date the start.
+
+### What restarted it, and what did not
+
+| Action | PostgREST restarted? |
+|---|---|
+| Owner's dashboard restart, 2026-11-16 | **no** — Auth, Storage and pgbouncer reconnected at 08:52; PostgREST kept its 2026-08-28 connection |
+| Owner's "full" restart | **no** — Postgres still started 2026-08-09, PostgREST unchanged |
+| Data API → Max rows 1000 → 1001, Save (2026-11-22 18:27 UTC) | **yes** — two new PostgREST 14.5 connections at 18:27:13 |
+
+Max rows was then set back to **1000** and saved.
+
+**Confirmed, 2026-11-22 ~18:30 UTC, real session in the owner's Chrome:**
+`GET /functions/v1/notes` → `200`, 30 notes, no offline banner, notes on
+screen. Cron responses `200` from 18:28. No note had reached the server in
+the previous 21 days: anything captured during the outage is in the phone's
+outbox and syncs on next open (not observed).
+
+**If this comes back:** test a real token against `/rest/v1/` first. A
+`PGRST303` there means restart PostgREST through a Data API settings save. A
+project restart did not restart it.
 
 ## SB-055 · Getting the repo ready to go public (2026-10-13 → 2026-11-01)
 

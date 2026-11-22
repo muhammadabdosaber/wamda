@@ -12,14 +12,14 @@ added but never executed, say so — that distinction is the whole point of
 
 ### Fixed — every signed-in request rejected on hosted (SB-056)
 
-Auth started signing user tokens with ES256. The gateway's legacy
-`verify_jwt` on `notes`, `search`, `enrich`, `transcribe`, `export` and
-`delete-account` only accepts HS256, so the app showed "server unreachable"
-everywhere. **Ran, on hosted 2026-11-16:** each function's exact live code
-redeployed with `--no-verify-jwt`. No token, the anon key and a forged token
-are each still refused with the function's own `401`. `config.toml` pins
-`verify_jwt = false` for the six so a deploy from `main` keeps it. **Not yet
-seen:** the owner's app loading with a real session.
+PostgREST answered every user token with `PGRST303 "JWT issued at
+future"`; its clock appeared stuck while Postgres's was correct. **Ran,
+2026-11-22:** PostgREST restarted by saving a Data API setting (two project
+restarts had not restarted it); notes load again, `200` with 30 notes in the
+owner's real session; cron back to `200`. Also deployed on 2026-11-16 as a
+first hypothesis that did **not** fix it: the six user functions with
+`verify_jwt = false` (code unchanged; auth still enforced by
+`auth.getUser()`), pinned in `config.toml`.
 
 ### Changed — the repository is public (SB-055)
 
