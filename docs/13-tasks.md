@@ -64,6 +64,7 @@ blocked on.
 | SB-051 | Notifications that arrive with the app closed | M8 | M | **done** |
 | SB-054 | Task title in the summary; a reminder at each task's own due time | M8 | M | `in progress` — built and run locally; needs deploy + one real due-time reminder |
 | SB-055 | Repo ready to go public as `wamda`: secret scan, AGPL-3.0, CODEOWNERS, fork-safe CI, contribution docs | ops | S | **done** — public since 2026-11-01; ruleset + security settings applied and read back |
+| SB-056 | Every signed-in call rejected — PostgREST's clock stuck (`PGRST303 JWT issued at future`) | ops | S | **done** — PostgREST restarted via a Data API save 2026-11-22; notes load in the owner's real session |
 | SB-053 | Key points: split a multi-item note into one line per item | M2 | S | `in progress` — proven end to end locally; needs hosted deploy + one real capture |
 
 > **SB-001 is done** (mechanism on `main` via #5; proven 2026-08-06).
@@ -80,6 +81,26 @@ blocked on.
 > inert afterward (`cron.job`/`vault.secrets` empty) so a keyless local `*/5`
 > does not drive real notes to the failed-attempt cap. Turning it on for real is
 > still one secret-pair + migration re-run per environment (SB-016 for hosted).
+
+---
+
+### SB-056 · Every signed-in call rejected: PostgREST's clock stuck · `done` · S
+
+From about the start of the week of 2026-11-16, the app showed "server
+unreachable" on every screen. With a real session, PostgREST answered
+`PGRST303 "JWT issued at future"` to a 22-second-old token. Postgres's clock
+was right; PostgREST 14.5 had run since 2026-08-28 with its clock apparently
+stuck. Two dashboard project restarts did **not** restart PostgREST. Saving a
+Data API setting (Max rows 1000 → 1001, then back) did. Confirmed
+2026-11-22: `200`, 30 notes, on screen in the owner's Chrome.
+
+First hypothesis, deployed and kept but **not** the fix: six user functions
+redeployed unchanged with `--no-verify-jwt`, on the guess that the gateway
+rejected ES256 tokens. Auth is still enforced in code (`auth.getUser()`).
+Evidence: `docs/00-verification.md` "SB-056".
+
+Lesson: an anon-key probe proves nothing about signed-in users. Test a real
+token against `/rest/v1/` before guessing.
 
 ---
 

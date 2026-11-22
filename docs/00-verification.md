@@ -2297,6 +2297,76 @@ via `Intl.DateTimeFormat`, never stored — the newest chip reads
 `digest-collect`, SB-017/SB-018) — this task only touched how the client
 reads already-written rows, not how they get written.
 
+## SB-056 · Every signed-in call rejected: PostgREST's clock stuck (2026-11-16 → 2026-11-22)
+
+**Symptom (owner, 2026-11-16):** the app had shown «تعذّر الوصول للخادم» on
+every screen "since the start of the week", with an empty list.
+
+**What was ruled out, by running it:**
+
+| Check | Result |
+|---|---|
+| Deployed bundle | right project URL, a well-formed 208-char anon JWT (`role: anon`) — not SB-046 again |
+| `GET /auth/v1/health` | `200` |
+| `supabase projects list` | `ACTIVE_HEALTHY` |
+| Every user function with the anon key | the function's own `401 unauthenticated` / `405` — they boot and run |
+| CORS preflight on `notes` from the PWA origin | `204`, origin and headers allowed |
+
+### First hypothesis — gateway `verify_jwt` vs ES256 tokens. Deployed; did not fix it
+
+`/auth/v1/.well-known/jwks.json` lists one key, `ES256`; the six user
+functions had `verify_jwt: true`. The guess was that the gateway's legacy
+check rejected the new tokens. This was **inferred, not reproduced**: no
+signed-in session was available. On hosted 2026-11-16 ~05:40 UTC each of
+`notes`, `search`, `enrich`, `transcribe`, `export`, `delete-account` was
+downloaded into **its own folder** (they carry different `_shared/` copies)
+and redeployed unchanged with `--no-verify-jwt`. New versions: notes 14,
+search 14, enrich 16, transcribe 16, export 13, delete-account 12. No token,
+the anon key and a forged ES256 token are each still refused with the
+function's own `401` — `authenticate()` → `auth.getUser()` is the gate.
+
+**The owner reloaded: still broken.** Whether the gateway was also rejecting
+ES256 tokens before this change was never observed. The change is kept
+(harmless, and `config.toml` matches hosted), not claimed as a fix.
+
+### The real cause, read off a real session
+
+With the owner signed in, `GET /functions/v1/notes` returned
+`500 notes_list_failed`. The same query sent straight to PostgREST returned:
+
+```
+401 PGRST303 "JWT issued at future"
+```
+
+for a token issued **22 seconds** earlier. Postgres's own clock was correct
+(`clock_timestamp()` matched real time). `pg_stat_activity` showed PostgREST
+14.5's only connection opened **2026-08-28** and idle since. Its clock
+appears to have stopped: every token issued after that point counts as
+"future". The anon key (issued July) still passed, which is why every anon
+probe looked healthy. Cron calls into PostgREST failed the same way, `500
+push_candidates_failed` every minute until the fix; `net._http_response`
+keeps about 6 hours, so it cannot date the start.
+
+### What restarted it, and what did not
+
+| Action | PostgREST restarted? |
+|---|---|
+| Owner's dashboard restart, 2026-11-16 | **no** — Auth, Storage and pgbouncer reconnected at 08:52; PostgREST kept its 2026-08-28 connection |
+| Owner's "full" restart | **no** — Postgres still started 2026-08-09, PostgREST unchanged |
+| Data API → Max rows 1000 → 1001, Save (2026-11-22 18:27 UTC) | **yes** — two new PostgREST 14.5 connections at 18:27:13 |
+
+Max rows was then set back to **1000** and saved.
+
+**Confirmed, 2026-11-22 ~18:30 UTC, real session in the owner's Chrome:**
+`GET /functions/v1/notes` → `200`, 30 notes, no offline banner, notes on
+screen. Cron responses `200` from 18:28. No note had reached the server in
+the previous 21 days: anything captured during the outage is in the phone's
+outbox and syncs on next open (not observed).
+
+**If this comes back:** test a real token against `/rest/v1/` first. A
+`PGRST303` there means restart PostgREST through a Data API settings save. A
+project restart did not restart it.
+
 ## SB-055 · Getting the repo ready to go public (2026-10-13 → 2026-11-01)
 
 The repo was renamed `second-brain` → `wamda` and is still **private**. Going

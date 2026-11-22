@@ -10,6 +10,17 @@ added but never executed, say so — that distinction is the whole point of
 
 ## Unreleased
 
+### Fixed — every signed-in request rejected on hosted (SB-056)
+
+PostgREST answered every user token with `PGRST303 "JWT issued at
+future"`; its clock appeared stuck while Postgres's was correct. **Ran,
+2026-11-22:** PostgREST restarted by saving a Data API setting (two project
+restarts had not restarted it); notes load again, `200` with 30 notes in the
+owner's real session; cron back to `200`. Also deployed on 2026-11-16 as a
+first hypothesis that did **not** fix it: the six user functions with
+`verify_jwt = false` (code unchanged; auth still enforced by
+`auth.getUser()`), pinned in `config.toml`.
+
 ### Changed — the repository is public (SB-055)
 
 `muhammadabdosaber/wamda` is public since 2026-11-01. `main` is protected by a

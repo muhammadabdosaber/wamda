@@ -457,3 +457,29 @@ verify_jwt = false
 
 [functions.push]
 verify_jwt = false
+
+# The six user-facing functions also skip the gateway check. Auth signs user
+# tokens with an asymmetric ES256 key now (JWKS at
+# /auth/v1/.well-known/jwks.json), and the gateway's legacy `verify_jwt` is
+# built around the old HS256 secret. Set during SB-056 (2026-11-16) as a
+# suspected cause; the outage turned out to be PostgREST, so this was a
+# precaution, not the fix. Matches hosted. Nothing is opened by it: each
+# function calls `authenticate()` (`_shared/supabase.ts`), which asks Auth
+# itself via `auth.getUser()`, and every query runs under the caller's RLS.
+[functions.notes]
+verify_jwt = false
+
+[functions.search]
+verify_jwt = false
+
+[functions.enrich]
+verify_jwt = false
+
+[functions.transcribe]
+verify_jwt = false
+
+[functions.export]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false
