@@ -21,6 +21,17 @@ zero-byte voice note from the outbox; recorder uses `start(1000)`.
 Ran: `npm run verify` (56/56). **Not run:** on a real phone, and no unit test for
 the empty path. PWA only — nothing to push on Supabase; live after merge.
 
+### Changed — the repository is public (SB-055)
+
+`muhammadabdosaber/wamda` is public since 2026-11-01. `main` is protected by a
+ruleset: PR required, code-owner review, the three CI checks green, no force
+push or deletion; the owner bypasses. Secret scanning with push protection,
+private vulnerability reporting, Dependabot alerts on; CI on a fork PR waits
+for the owner's approval; merged branches delete themselves. Anthropic keys
+rotated by the owner beforehand. **Ran:** each setting read back with
+`gh api`. **Not yet:** a real fork PR through the gate. Nothing on hosted
+changed.
+
 ### Added — ready to go public as `wamda` (SB-055)
 
 AGPL-3.0 license, `CODEOWNERS` over migrations/functions/CI/dependencies,
