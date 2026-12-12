@@ -10,6 +10,15 @@ added but never executed, say so — that distinction is the whole point of
 
 ## Unreleased
 
+### Fixed — voice transcripts in فصحى: `scribe_v2`, and bidi marks stripped
+
+New voice notes came back in Modern Standard Arabic. Deployed code equalled
+`main`; the cause was the vendor-side behaviour of the `scribe_v1` name (bidi
+marks, MSA rewrite). `scribe_v2` reproduced the November transcripts on 4/4
+recordings tried. `providers.ts` now pins `scribe_v2` and strips U+202A-U+202E.
+Ran: `deno check`, `deno test` 16/16. **Not deployed** — hosted still on
+`scribe_v1`; see `docs/00-verification.md`.
+
 ### Fixed — zero-byte voice recording stuck as "saved on your device"
 
 Found on hosted 2026-12-12: the newest voice note's Storage object was 0 bytes

@@ -36,9 +36,26 @@ export interface ASRProvider {
  * is a parameter, not a baked-in constant, so enabling English is a registry
  * change in language.ts rather than an edit here.
  */
+/**
+ * Unicode bidi embedding/override controls U+202A..U+202E (LRE, RLE, PDF, LRO,
+ * RLO). Scribe began wrapping whole transcripts in RLE ... PDF (U+202B/U+202C)
+ * in December 2026. They are invisible, but they reach `raw_text`, the search
+ * index and the enrichment prompt as if the user had said them.
+ */
+const BIDI_EMBEDDING_CONTROLS = /[\u202A-\u202E]/g;
+
+export function stripBidiControls(text: string): string {
+  return text.replace(BIDI_EMBEDDING_CONTROLS, "");
+}
+
 export class ScribeASR implements ASRProvider {
   readonly name = "elevenlabs";
-  private readonly model = "scribe_v1";
+  // scribe_v2, not v1, since 2026-12-12 (docs/00-verification.md "Egyptian ->
+  // MSA"). `scribe_v1` began returning v3-style output -- bidi marks and a
+  // Modern Standard Arabic rewrite of spoken Egyptian -- while the request, the
+  // code and the deployed functions were unchanged. v2 reproduced the November
+  // transcripts. Pin an explicit version; never rely on an alias staying put.
+  private readonly model = "scribe_v2";
 
   async transcribe(audio: Blob, language: string): Promise<TranscriptionResult> {
     const form = new FormData();
@@ -81,7 +98,7 @@ export class ScribeASR implements ASRProvider {
       : 1;
 
     return {
-      text: (data.text ?? "").trim(),
+      text: stripBidiControls(data.text ?? "").trim(),
       confidence,
       detectedLanguage: data.language_code ?? null,
       provider: this.name,

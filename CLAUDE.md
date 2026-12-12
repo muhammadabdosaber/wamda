@@ -93,8 +93,8 @@ docker exec -i supabase_db_Second_Brain \
 
 Expect `ALL SCHEMA CHECKS PASSED` — 34 assertions. If a function moved:
 `deno check supabase/functions/*/index.ts`. If `_shared/*.ts` logic moved:
-`deno test --allow-env supabase/functions/_shared/*.test.ts` (14 tests today:
-9 in `http.test.ts`, 5 in `webpush.test.ts`).
+`deno test --allow-env supabase/functions/_shared/*.test.ts` (16 tests today:
+9 in `http.test.ts`, 5 in `webpush.test.ts`, 2 in `providers.test.ts`).
 
 **A new table needs an RLS policy, a table-level `GRANT`, and an assertion in
 `verify.sql` — in the same change.** Correct policies with no grant produce
@@ -178,7 +178,7 @@ Vendor models, so nobody has to grep for them: enrichment is
 `claude-sonnet-5-5` at effort `medium` (`_shared/enrichment.ts`; Opus 5 →
 Sonnet 5 in SB-034, → Sonnet 5.5 after a 24-note comparison on 2026-10-21 —
 `PRICING` in `pipeline.ts` must change with it), the weekly digest is `claude-opus-5` over the Batch API
-(`functions/digest`), transcription is ElevenLabs `scribe_v1`, embeddings are
+(`functions/digest`), transcription is ElevenLabs `scribe_v2`, embeddings are
 Cohere `embed-multilingual-v3.0` (1024-dim).
 
 ## Writing style for this repo

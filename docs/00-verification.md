@@ -2297,6 +2297,91 @@ via `Intl.DateTimeFormat`, never stored — the newest chip reads
 `digest-collect`, SB-017/SB-018) — this task only touched how the client
 reads already-written rows, not how they get written.
 
+## Voice notes came back in فصحى: `scribe_v1` changed under us, moved to `scribe_v2` (2026-12-12)
+
+### ملخّص بالعربي
+
+التسجيلات الجديدة بدأت تطلع بالفصحى بدل العامية المصرية. الكود المنشور مطابق لـ`main`
+والطلب لم يتغيّر، لكن الموديل `scribe_v1` عند ElevenLabs صار يُرجع مخرجات بأسلوب
+v3: رموز اتجاه (U+202B/U+202C) حول النص، وإعادة صياغة بالفصحى. `scribe_v2` أعاد
+نصوص نوفمبر كما كانت. الإصلاح في هذا الفرع: `scribe_v2` + إزالة رموز الاتجاه.
+**لم يُنشر بعد** — النشر خطوة يدوية منفصلة.
+
+### What was observed
+
+Two voice notes recorded 2026-12-12 14:50 and 14:51 came back in Modern Standard
+Arabic ("أريد أن…", "حسنًا") with no fillers; the `raw_text` itself was already
+MSA, so enrichment only followed it. Notes up to 2026-11-24 were Egyptian.
+
+### Ran (all read-only against hosted; nothing deployed, no row changed)
+
+| Check | Result |
+|---|---|
+| Deployed `transcribe`, `enrich` and all 7 `_shared` files (`functions download`) vs `main` | **Identical**, all 9 files. Deployed 2026-11-16; last `_shared` change on main 2026-10-21. Not a code or deploy change |
+| Request sent | Unchanged: `scribe_v1`, `language_code=ara`, word timestamps, no diarize, no audio events. No dialect parameter exists in the API |
+| Stored transcripts | 2026-12-12 rows start/end with U+202B/U+202C; no row before it does |
+
+### Re-transcription of every recording whose audio still exists
+
+Only **4** voice recordings still have usable audio on hosted (audio retention
+deletes the rest; the 5th object is the 0-byte one from the empty-recording bug).
+The 5-6 asked for were not available, and none exist on the local stack. Each
+was sent with the exact new request: `scribe_v2` twice, `scribe_v1` once.
+"Similarity" is a character-level ratio against the stored text after removing
+bidi marks and punctuation. "dialect/MSA" count hand-picked marker words
+(عايز، ده، قوي، كده … / أريد، التي، هذا، حسنًا …), so it is a rough signal, not a
+measurement of dialect.
+
+| Recording | Stored | `scribe_v2` ×2: similarity, bidi, dialect/MSA | `scribe_v1` now: similarity, bidi, dialect/MSA |
+|---|---|---|---|
+| 11-23 (68 words) | Egyptian | **1.00 / 1.00**, no bidi, 7 / 0 | 0.87, **bidi**, 7 / 0 |
+| 11-24 (47 s) | Egyptian | **0.98 / 0.98**, no bidi, 14 / 1 | 0.89, **bidi**, 14 / 1 |
+| 12-12 14:50 | MSA | 0.65 / 0.65, no bidi, 1 / 0 | 0.98, **bidi**, 1 / 1 (reproduces the stored text) |
+| 12-12 14:51 | MSA | 0.59 / 0.61, no bidi, **8 / 0** | 0.80, **bidi**, **0 / 8** |
+
+- `scribe_v2` reproduced the two November transcripts (one byte-for-byte after
+  normalisation, including a typo, "تاني حاة") and returned dialect on 14:51 where
+  `scribe_v1` returned MSA. It was stable across its two runs.
+- `scribe_v1` today emits bidi marks on all four, drifts from the November text,
+  and reproduces the two December MSA transcripts. `scribe_v3` (tested earlier, one run each) emits the same marks and
+  MSA on 14:51, so `scribe_v1` is now behaving like v3.
+- `scribe_v1` without `language_code` also returned MSA on 14:51, so `ara` is not
+  the trigger.
+- Confidence (mean word probability) on the two December recordings: v2 0.88 / 0.90
+  vs v1 0.83 / 0.75.
+
+### Vendor side
+
+- Official changelog (2026-11-09): Scribe v3 succeeds v2, and "Scribe v2 … remain
+  available". **No deprecation or removal date for `scribe_v2` is stated.**
+- Official API pricing: v2 and v3 $0.20 per hour of audio; `scribe_v1` is not
+  listed. The code has no ASR pricing constant (`PRICING` in `pipeline.ts` is
+  Anthropic only, and `ai_jobs.cost_usd` is null for `transcribe`), so nothing
+  to update.
+- **Not confirmed by ElevenLabs' own pages:** several developer repositories
+  report `scribe_v1` was switched off on 2026-07-09. ElevenLabs' docs and
+  pricing pages do not mention `scribe_v1` at all. If true, it would explain
+  why the name now behaves like a newer model, but this is an inference from
+  the observed output plus third-party reports, not a vendor statement.
+
+### Changed in this branch
+
+`providers.ts`: model `scribe_v2`, and `stripBidiControls` removes U+202A-U+202E
+from the ASR text before it is stored. New `providers.test.ts` (2 tests: the
+strip, and the request carrying `scribe_v2` / `ara` / no audio events with
+cleaned text). Ran: `deno check` on all functions, `deno test --allow-env` 16/16
+(14 before). Mutating the fix back made the new test fail.
+
+### Not verified
+
+- **Not deployed.** Hosted still runs `scribe_v1`; new voice notes stay MSA until
+  `transcribe` and `sweep` are redeployed (both bundle `_shared`).
+- Four recordings from one speaker; no Arabic-dialect benchmark. Dialect counts
+  are marker words.
+- `scribe_v2` could be retired later; `scribe_v3` is the vendor's successor and
+  still turns the same audio into MSA here.
+- Existing stored notes were not re-transcribed; two December notes remain MSA.
+
 ## SB-055 · Getting the repo ready to go public (2026-10-13 → 2026-11-01)
 
 The repo was renamed `second-brain` → `wamda` and is still **private**. Going
