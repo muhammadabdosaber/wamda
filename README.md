@@ -21,7 +21,7 @@ from day one, so enabling it is a config flag, not a migration.
 |---|---|
 | Client | React 19 + Vite, installable PWA |
 | Backend | Supabase — Postgres 17 + pgvector, Storage, Edge Functions (Deno) |
-| Transcription | ElevenLabs Scribe (`scribe_v1`) |
+| Transcription | ElevenLabs Scribe (`scribe_v2`) |
 | Enrichment | Claude Sonnet 5, structured outputs + prompt caching (revised down from Opus 5, ADR/SB-034) |
 | Weekly review | Claude Opus 5 over the Batch API |
 | Embeddings | Cohere `embed-multilingual-v3.0` (1024-dim, cross-lingual) |
