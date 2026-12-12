@@ -19,6 +19,7 @@ export const en: Messages = {
   captureStop: "Stop recording",
   captureUnsupported: "Voice recording isn't supported in this browser.",
   captureNoSignal: "We can't hear anything — check your microphone",
+  captureEmpty: "Nothing was recorded — please try again.",
   captureSilentSaved:
     "Note saved, but no sound was picked up — check your microphone settings.",
 

@@ -10,6 +10,17 @@ added but never executed, say so — that distinction is the whole point of
 
 ## Unreleased
 
+### Fixed — zero-byte voice recording stuck as "saved on your device"
+
+Found on hosted 2026-12-12: the newest voice note's Storage object was 0 bytes
+(earlier ones 615 KB / 1.1 MB), `ai_jobs` showed `transcribe` →
+`transcription_failed`, and the note stayed in the outbox forever. Cause of the
+empty take (iOS recorder vs. IndexedDB read-back) is **not established**.
+Now: an empty take is refused with a message instead of saved; `sync()` drops a
+zero-byte voice note from the outbox; recorder uses `start(1000)`.
+Ran: `npm run verify` (56/56). **Not run:** on a real phone, and no unit test for
+the empty path. PWA only — nothing to push on Supabase; live after merge.
+
 ### Added — ready to go public as `wamda` (SB-055)
 
 AGPL-3.0 license, `CODEOWNERS` over migrations/functions/CI/dependencies,

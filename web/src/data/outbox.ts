@@ -143,6 +143,11 @@ export async function markSynced(clientId: string, serverId: string): Promise<vo
   await database.put("outbox", { ...note, serverId, audio: undefined });
 }
 
+/** Drops a note that can never sync (a zero-byte recording). */
+export async function discard(clientId: string): Promise<void> {
+  await (await db()).delete("outbox", clientId);
+}
+
 export async function markAttempted(clientId: string): Promise<void> {
   const database = await db();
   const note = await database.get("outbox", clientId);
