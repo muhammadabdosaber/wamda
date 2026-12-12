@@ -180,6 +180,9 @@ export function Capture({
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The recorder produced zero bytes (seen on iOS, 2026-12-12). Nothing was
+  // stored, so unlike `onSilentRecording` this stays local: no tab switch.
+  const [emptyTake, setEmptyTake] = useState(false);
   const [pending, setPending] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
   // Live, in-recording: the microphone is open but delivering nothing.
@@ -272,6 +275,7 @@ export function Capture({
     // container is left to the browser rather than forced.
     const mr = new MediaRecorder(stream);
     chunks.current = [];
+    setEmptyTake(false);
 
     // Watch the live input alongside the recorder -- see createLevelMeter.
     meter.current = createLevelMeter(stream);
@@ -299,6 +303,14 @@ export function Capture({
       // all that's kept; the codec detail isn't needed downstream.
       const mimeType = mr.mimeType.split(";")[0]?.trim() ?? mr.mimeType;
       const blob = new Blob(chunks.current, { type: mimeType });
+
+      // A zero-byte take is not a note: it uploaded fine, then failed
+      // transcription for good and sat in the outbox as "saved on your device"
+      // with nothing to analyse. Say so now, while the user can re-record.
+      if (blob.size === 0) {
+        setEmptyTake(true);
+        return;
+      }
 
       setSaving(true);
       setFailed(false);
@@ -340,7 +352,8 @@ export function Capture({
       onSaved?.();
     };
 
-    mr.start();
+    // A timeslice makes iOS flush data during the take instead of only at stop().
+    mr.start(1000);
     recorder.current = mr;
     setRecording(true);
   }
@@ -497,6 +510,10 @@ export function Capture({
             <p className="error-text capture-error">{t.t("captureNoSignal")}</p>
           )}
         </div>
+      )}
+
+      {emptyTake && (
+        <p className="error-text capture-error">{t.t("captureEmpty")}</p>
       )}
 
       {failed && (

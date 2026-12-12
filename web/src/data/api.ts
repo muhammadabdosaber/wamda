@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { OutboxNote } from "./outbox";
 import {
   clearNoteAction,
+  discard,
   markAttempted,
   markSynced,
   pending,
@@ -369,7 +370,16 @@ export async function sync(): Promise<{ synced: number; failures: SyncFailure[] 
 
   let synced = 0;
   const failures: SyncFailure[] = [];
+  let discarded = 0;
   for (const note of await pending()) {
+    // A zero-byte recording can never be transcribed; retrying it forever is
+    // what left one note stuck as "saved on your device". Only a truly empty
+    // blob is dropped -- a non-empty one is still worth uploading.
+    if (note.source === "voice" && !note.serverId && note.audio && note.audio.size === 0) {
+      await discard(note.clientId);
+      discarded += 1;
+      continue;
+    }
     try {
       const serverId = await captureNote(note);
 
@@ -411,7 +421,7 @@ export async function sync(): Promise<{ synced: number; failures: SyncFailure[] 
   // Anything rendering outbox rows -- the notes timeline -- needs to learn
   // that some of them are now real, enriched, server-side notes. Since no
   // caller awaits this function, an event is the only way back.
-  if (synced > 0) window.dispatchEvent(new Event(SYNCED_EVENT));
+  if (synced > 0 || discarded > 0) window.dispatchEvent(new Event(SYNCED_EVENT));
 
   return { synced, failures };
 }
